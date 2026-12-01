@@ -289,5 +289,55 @@ class UnreadableTranscriptTest(TempDirTest):
         self.assertEqual(json.loads(out.getvalue())["config_dirs"][0]["sessions_in_window"], 1)
 
 
+class LongRunningSessionTest(TempDirTest):
+    """Bug 8: a session active in the window was counted whole, history from months before included."""
+
+    # Minutes from T0; T0 is an hour ago, so -60 * 24 * 60 is 60 days back.
+    OLD = -60 * 24 * 60
+
+    def long_session(self):
+        path = self.write_session([
+            prompt("Old opening prompt from July", self.OLD),
+            tool_use("Edit", self.OLD + 1, {"file_path": "old.py"}, branch="old-branch"),
+            tool_use("Bash", self.OLD + 2, {"command": "git commit -m old"}, branch="old-branch"),
+            prompt("Recent follow-up", 0),
+            tool_use("Edit", 1, {"file_path": "new.py"}),
+        ])
+        write_jsonl(path.parent / path.stem / "subagents" / "agent-1.jsonl", [
+            tool_use("Edit", self.OLD + 3, {"file_path": "old_sub.py"}, sidechain=True),
+            tool_use("Edit", 2, {"file_path": "new_sub.py"}, sidechain=True),
+        ])
+        return ce.parse_session(path, since=T0 - 3600)
+
+    def test_only_activity_inside_the_window_is_counted(self):
+        s = self.long_session()
+        self.assertEqual((s["prompts"], sum(s["tools"].values()), s["commits"]), (1, 1, 0))
+        self.assertEqual(s["files_edited"] | s["subagent_files_edited"], {"new.py", "new_sub.py"})
+        self.assertEqual(s["branches"], {"main"})
+
+    def test_session_dates_and_activity_come_from_the_window(self):
+        s = self.long_session()
+        self.assertGreaterEqual(s["start"], T0 - 3600)
+        self.assertTrue(all(b * ce.BIN_SECONDS >= T0 - 3600 - ce.BIN_SECONDS for b in s["bins"]))
+        self.assertEqual(s["longest_run"], 2)
+
+    def test_a_follow_up_is_not_reported_as_the_opening_prompt(self):
+        s = self.long_session()
+        self.assertTrue(s["continued"])
+        self.assertIsNone(s["first_prompt"])
+
+    def test_without_a_window_the_whole_session_counts(self):
+        s = self.parse([prompt("Old", self.OLD), tool_use("Edit", self.OLD + 1, {"file_path": "a.py"}),
+                        prompt("New", 0)])
+        self.assertEqual((s["prompts"], s["first_prompt"], s["continued"]), (2, "Old", False))
+
+    def test_collector_reports_only_recent_activity_of_a_long_session(self):
+        self.long_session()
+        usage = self.collect()["usage"]
+        self.assertEqual(usage["all_repos"]["sessions_committing"], 0)
+        self.assertEqual(usage["tool_use_counts"], {"Edit": 1})
+        self.assertIsNone(usage["all_repos"]["median_first_prompt_chars_in_working_sessions"])
+
+
 if __name__ == "__main__":
     unittest.main()

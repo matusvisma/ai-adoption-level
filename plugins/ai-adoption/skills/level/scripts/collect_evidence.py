@@ -314,7 +314,48 @@ def profile(rows):
     }
 
 
-def summarise_sessions(sessions, samples):
+def activity_over_time(sessions, rows, since, until):
+    """When in the window the work happened, week by week, and the longest break.
+
+    A month with two weeks of vacation and a month of steady work can give the
+    same totals; this shows which one it was. Days are UTC calendar days.
+    """
+    first_day = datetime.fromtimestamp(since, timezone.utc).date()
+    last_day = datetime.fromtimestamp(until, timezone.utc).date()
+    active_bins = {b for s in sessions for b in s["bins"] if since <= b * BIN_SECONDS <= until}
+    active_days = {datetime.fromtimestamp(b * BIN_SECONDS, timezone.utc).date() for b in active_bins}
+
+    def week_of(day):
+        return day.fromordinal(day.toordinal() - day.weekday())  # the Monday
+
+    weeks = {}
+    for n in range(first_day.toordinal(), last_day.toordinal() + 1):
+        weeks.setdefault(week_of(first_day.fromordinal(n)), {"active_days": 0, "bins": 0, "working_sessions": 0})
+    for day in active_days:
+        weeks[week_of(day)]["active_days"] += 1
+    for b in active_bins:
+        weeks[week_of(datetime.fromtimestamp(b * BIN_SECONDS, timezone.utc).date())]["bins"] += 1
+    for s, r in zip(sessions, rows):
+        if r["working"]:
+            # The week the session first acted in the window, not when it was opened.
+            t = min((b * BIN_SECONDS for b in s["bins"] if b * BIN_SECONDS >= since), default=s["end"])
+            week = week_of(datetime.fromtimestamp(max(t, since), timezone.utc).date())
+            if week in weeks:
+                weeks[week]["working_sessions"] += 1
+
+    longest = run = 0
+    for n in range(first_day.toordinal(), last_day.toordinal() + 1):
+        run = 0 if first_day.fromordinal(n) in active_days else run + 1
+        longest = max(longest, run)
+    return {
+        "by_week": [{"week_of": w.isoformat(), "active_days": v["active_days"],
+                     "active_hours": round(v["bins"] * BIN_SECONDS / 3600, 1),
+                     "working_sessions": v["working_sessions"]} for w, v in sorted(weeks.items())],
+        "longest_break_days": longest,
+    }
+
+
+def summarise_sessions(sessions, samples, since=None, until=None):
     total_tools = Counter()
     per_bin = defaultdict(set)
     rows = []
@@ -370,6 +411,8 @@ def summarise_sessions(sessions, samples):
     top = sorted(rows, key=lambda r: r["tool_calls"], reverse=True)[:15]
     return {
         "active_days": len({r["date"] for r in rows}),
+        **({"activity_over_time": activity_over_time(sessions, rows, since, until)}
+           if since is not None and until is not None else {}),
         "all_repos": profile(rows),
         "by_repo": {repo: profile(group) for repo, group in sorted(by_repo.items(), key=lambda kv: -len(kv[1]))},
         "by_config_dir": {c: {**profile(group), "repos": sorted({r["repo"] for r in group})}
@@ -573,7 +616,7 @@ def main():
             "setup": inventory(config),
         })
 
-    usage, seen = summarise_sessions(sessions, samples=not args.no_samples)
+    usage, seen = summarise_sessions(sessions, samples=not args.no_samples, since=cutoff, until=time.time())
     repos = args.repo or [r for r in seen if Path(r).is_dir()][:20] or ["."]
     result = {
         "window_days": args.days,

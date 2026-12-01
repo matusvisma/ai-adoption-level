@@ -232,6 +232,38 @@ class RepoOrderTest(TempDirTest):
         self.assertEqual(repos, ["/work/z-busy", "/work/a-quiet"])
 
 
+class ActivityOverTimeTest(TempDirTest):
+    """A break in the window (a vacation) must be visible, not hidden in a monthly total."""
+
+    DAY = 24 * 60  # minutes
+
+    def sessions(self, days_ago):
+        out = []
+        for d in days_ago:
+            s = self.parse([prompt("x", -d * self.DAY), tool_use("Edit", -d * self.DAY + 1, {"file_path": "f.py"})])
+            s["config_dir"] = "cfg"
+            out.append(s)
+        return out
+
+    def period(self, days_ago, window_days=30):
+        usage, _ = ce.summarise_sessions(self.sessions(days_ago), samples=False,
+                                         since=T0 - window_days * 86400, until=T0 + 3600)
+        return usage["activity_over_time"]
+
+    def test_every_week_of_the_window_is_listed_including_empty_ones(self):
+        weeks = self.period([0, 1, 22])["by_week"]
+        self.assertIn(len(weeks), (5, 6))
+        self.assertEqual(sum(w["working_sessions"] for w in weeks), 3)
+        self.assertTrue(any(w["active_days"] == 0 for w in weeks))
+        self.assertEqual([w["week_of"] for w in weeks], sorted(w["week_of"] for w in weeks))
+
+    def test_longest_break_is_reported_in_days(self):
+        self.assertGreaterEqual(self.period([0, 1, 22])["longest_break_days"], 20)
+
+    def test_steady_work_has_a_short_break(self):
+        self.assertLessEqual(self.period(range(0, 30, 2))["longest_break_days"], 2)
+
+
 @unittest.skipUnless(shutil.which("git"), "git is not installed")
 class CommitAttributionTest(TempDirTest):
     """Bug 6: only commits under the repository's user.email were counted."""

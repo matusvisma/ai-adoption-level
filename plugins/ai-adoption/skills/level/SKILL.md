@@ -75,6 +75,10 @@ repository. Things to know about it:
 - `intervention_in_working_sessions` splits working sessions by how often the
   person stepped in, with the share of tool calls in each bucket. This is the
   main input for the Level 2 versus Level 3 split in Step 4.
+- `activity_over_time` lists every week of the window (the first and last
+  are partial) with active days, active hours and working sessions, plus
+  `longest_break_days`. Check it before reading any totals: a window with a
+  two-week gap says less than its totals suggest. Step 2 asks about it.
 - Transcripts are deleted after a retention period, so a window longer than
   about 30 days may be incomplete. Say so if it matters.
 - The transcript format is not a stable interface. If the script reports zero
@@ -130,6 +134,22 @@ easier to delegate in. Show the repositories found and ask which are their
 main work. The working level is decided on those. Other repositories (side
 projects, experiments, hackathons) are reported in their own line and count
 toward reach. If the person says everything is main work, treat it so.
+
+**Then the period.** Ask whether the window was a normal stretch of work for
+them. Point at what `activity_over_time` shows (a quiet week, a long break, a
+burst) and ask about two things:
+
+- **Time away** (vacation, sick leave, a conference). If a sizeable part of
+  the window is missing, rerun with a longer `--days` to reach the weeks
+  before it. Older transcripts may already be deleted (Claude Code keeps them
+  about 30 days by default); if the longer run finds nothing more, say so and
+  treat the sample as thin (Step 4).
+- **Unusual work** that filled the window: a run of security-finding or
+  dependency fixes (Aikido, Dependabot, Snyk), an incident, onboarding,
+  release hardening. Ask which sessions or weeks it covers and whether that
+  work is a normal part of their job or a one-off. Confirm it against the
+  opening prompts and branch names in `largest_sessions` rather than taking
+  it on trust.
 
 **Then the interview.** Even with every config folder read, local
 transcripts miss other tools (Copilot, Cursor) and agents that run in the
@@ -243,7 +263,23 @@ Three traps apply at every boundary:
 
 If there is little engineering work in the window (few working sessions, few
 commits), say that the sample is too thin for a firm level and give a
-provisional one, rather than extrapolating from a handful of sessions.
+provisional one, rather than extrapolating from a handful of sessions. The
+same applies when the window holds only a week or two of real work, however
+busy those weeks were.
+
+**Atypical work.** Short, repetitive fixes (security findings, dependency
+bumps) are rightly done in small steered sessions and say little about how
+the person handles a feature. When the person said in Step 2 that such work
+was a one-off for this period:
+
+- Decide the working level on the remaining working sessions, if there are
+  enough of them. Report the atypical work on its own line with its share of
+  the sessions, as for side projects.
+- If too little remains, give a provisional level and say it rests on an
+  unusual period.
+- Only work that is genuinely unusual for this person is set aside. If such
+  fixing is a regular part of their job, it stays in the working level. Never
+  set work aside just because it scores low.
 
 ## Step 5: Report
 
@@ -261,6 +297,7 @@ screen. Use this structure:
 **Reach:** Level M. <What they did at that level, and how often.>
 **Confidence:** high | medium | low. <What it rests on.>
 **Based on:** last <D> days, <S> working sessions across <R> repos, <config folders and machines read>, <other sources>.
+**Period:** <Active weeks out of the window and any break, for example "2 of 4 weeks active (vacation 10–21 Nov)"; atypical work and how it was treated, or "a normal stretch of work".>
 
 ## Evidence
 | Level | Status | Strongest evidence |
@@ -302,5 +339,5 @@ an earlier report exists in the place the user names, say what changed since.
 **Sharing.** The full report names repositories, tickets and details of the
 person's work. If they will pass the result to someone else, offer a short
 version instead: employee name, date, working level, split, reach,
-confidence and the key numbers, with no repository names, ticket numbers or
+confidence, the period line and the key numbers, with no repository names, ticket numbers or
 prompt content. The employee name always stays in, in every version.

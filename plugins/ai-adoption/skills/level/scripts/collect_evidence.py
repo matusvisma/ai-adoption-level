@@ -97,17 +97,26 @@ def human_text(entry):
     return text.strip() or None
 
 
-def parse_session(path):
+def parse_session(path, since=None):
+    """Measures of one session, counting only entries timestamped at or after `since`.
+
+    A long-running session can reach back months before the window. Its older
+    entries say how the person worked then, not now, so they are skipped. When
+    the session began before `since`, its first prompt in the window is a
+    follow-up, so `first_prompt` and `opened_with_command` stay empty and
+    `continued` is set.
+    """
     s = {
         "file": path.name, "project_dir": path.parent.name, "cwd": None, "branches": set(),
         "start": None, "end": None, "prompts": 0, "interrupts": 0, "slash_commands": Counter(),
         "tools": Counter(), "files_edited": set(), "subagent_calls": 0, "skills": Counter(),
         "tests_run": 0, "commits": 0, "prs_created": 0, "worktree_cmds": 0, "plan_mode": 0,
         "longest_run": 0, "first_prompt": None, "bins": set(), "sidechain_tool_calls": 0,
-        "opened_with_command": None, "per_turn_subagents": Counter(),
+        "opened_with_command": None, "per_turn_subagents": Counter(), "continued": False,
     }
     # Tool calls between human messages, keyed by how many human messages came before them.
     runs, prompt_times = Counter(), []
+    last_ts = None  # an entry without a timestamp belongs with the one before it
     try:
         handle = path.open(encoding="utf-8", errors="replace")
     except OSError:
@@ -120,12 +129,16 @@ def parse_session(path):
                 continue
             if not isinstance(e, dict):
                 continue
-            ts = parse_ts(e.get("timestamp"))
+            if e.get("cwd") and not s["cwd"]:
+                s["cwd"] = e["cwd"]
+            ts = parse_ts(e.get("timestamp")) or last_ts
+            last_ts = ts
+            if since is not None and (ts is None or ts < since):
+                s["continued"] = s["continued"] or ts is not None
+                continue
             if ts:
                 s["start"] = ts if s["start"] is None else min(s["start"], ts)
                 s["end"] = ts if s["end"] is None else max(s["end"], ts)
-            if e.get("cwd") and not s["cwd"]:
-                s["cwd"] = e["cwd"]
             if e.get("gitBranch"):
                 s["branches"].add(e["gitBranch"])
 
@@ -181,7 +194,9 @@ def parse_session(path):
                     s["worktree_cmds"] += "git worktree" in cmd
                 elif name.startswith("mcp__"):
                     s["prs_created"] += bool(MCP_PR_TOOL_RE.search(name))
-    subagents = scan_subagents(path.parent / path.stem / "subagents")
+    if s["continued"]:
+        s["first_prompt"] = s["opened_with_command"] = None
+    subagents = scan_subagents(path.parent / path.stem / "subagents", since)
     prompt_times.sort()
     for t in subagents.pop("tool_times"):
         runs[bisect.bisect_right(prompt_times, t)] += 1
@@ -191,15 +206,16 @@ def parse_session(path):
     return s if s["start"] else None
 
 
-def scan_subagents(directory):
+def scan_subagents(directory, since=None):
     """When each subagent of a session ran, when it called tools, and which files it edited.
 
     Work done by subagents is not in the main transcript, so a session that
-    delegates everything would otherwise look like it edited nothing.
+    delegates everything would otherwise look like it edited nothing. Entries
+    before `since` are skipped, as in parse_session().
     """
     spans, files, tool_times = [], set(), []
     for path in directory.glob("*.jsonl") if directory.is_dir() else []:
-        first = last = None
+        first = last = last_ts = None
         try:
             handle = path.open(encoding="utf-8", errors="replace")
         except OSError:
@@ -212,7 +228,10 @@ def scan_subagents(directory):
                     continue
                 if not isinstance(e, dict):
                     continue
-                ts = parse_ts(e.get("timestamp"))
+                ts = parse_ts(e.get("timestamp")) or last_ts
+                last_ts = ts
+                if since is not None and (ts is None or ts < since):
+                    continue
                 if ts:
                     first, last = (ts if first is None else min(first, ts)), (ts if last is None else max(last, ts))
                 content = (e.get("message") or {}).get("content")
@@ -345,7 +364,9 @@ def summarise_sessions(sessions, samples):
             "prs_created": s["prs_created"],
             "plan_mode": s["plan_mode"],
             "opened_with_command": s["opened_with_command"],
-            "first_prompt_chars": len(s["first_prompt"] or ""),
+            "continued_from_before_window": s["continued"],
+            # None for a continued session, so its follow-up does not count as an opening prompt.
+            "first_prompt_chars": None if s["continued"] else len(s["first_prompt"] or ""),
             **({"first_prompt": (s["first_prompt"] or "")[:500]} if samples else {}),
         })
 
@@ -559,9 +580,10 @@ def main():
         for path in files:
             if path.name in seen_files:  # the same session copied into two folders
                 continue
-            s = parse_session(path)
-            # Sessions with no tool calls and no prompts are empty shells (opened and closed).
-            if s and s["end"] >= cutoff and (s["prompts"] or s["tools"]):
+            s = parse_session(path, since=cutoff)
+            # Sessions with no tool calls and no prompts in the window are empty shells
+            # (opened and closed) or were only touched without new work.
+            if s and (s["prompts"] or s["tools"]):
                 seen_files.add(path.name)
                 s["config_dir"] = str(config)
                 sessions.append(s)

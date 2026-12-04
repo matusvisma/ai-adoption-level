@@ -337,10 +337,9 @@ and one line on scope: repositories counted as main work and the window. If
 an earlier report exists in the place the user names, say what changed since.
 
 **Anonymised version.** End every run by asking whether the person wants an
-anonymised version as well. Say why in the question: the full report names
-repositories, ticket numbers and details of their work, and is theirs to
-keep; the anonymised version is the one meant for sharing. Ask even when they
-said nothing about passing the result on. If they say yes, it contains only:
+anonymised version as well, meant for sharing. Keep the question short: do
+not explain what the full report contains or who it belongs to. Ask even when
+they said nothing about passing the result on. If they say yes, it contains only:
 
 - the assessment date and time;
 - working level and reach;

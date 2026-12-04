@@ -104,7 +104,7 @@ Then run the interview in full.
 
 ## Step 2: Confirm the name, check coverage and scope, then interview
 
-**Name first.** Every report must carry the full name of the person assessed,
+**Name first.** Every full report must carry the full name of the person assessed,
 because reports from the whole team are collected and compared. The collector
 gives a guess in `employee` (git `user.name`, then the OS account). Show it
 and ask the person to confirm or correct it, in the same message as the
@@ -336,8 +336,25 @@ subagent and parallel-work measures, AI-trailer share of commits, hooks, CI)
 and one line on scope: repositories counted as main work and the window. If
 an earlier report exists in the place the user names, say what changed since.
 
-**Sharing.** The full report names repositories, tickets and details of the
-person's work. If they will pass the result to someone else, offer a short
-version instead: employee name, date, working level, split, reach,
-confidence, the period line and the key numbers, with no repository names, ticket numbers or
-prompt content. The employee name always stays in, in every version.
+**Anonymised version.** End every run by asking whether the person wants an
+anonymised version as well. Say why in the question: the full report names
+repositories, ticket numbers and details of their work, and is theirs to
+keep; the anonymised version is the one meant for sharing. Ask even when they
+said nothing about passing the result on. If they say yes, it contains only:
+
+- the assessment date and time;
+- working level and reach;
+- the split of the work between levels, by share of working sessions and of
+  the work, with main work and other work told apart but no repository named;
+- confidence, with what it rests on described in general terms ("most work
+  visible in transcripts, interview agrees");
+- the Key numbers table described under Saving.
+
+Leave out the person's name (in the text and in the file name), repository
+and branch names, ticket and PR numbers, session dates
+tied to specific work, prompt content and anything else that describes what
+the work was. Check the finished text for these before showing it. If they
+want it saved, name it
+`ai-adoption-level-<YYYY-MM-DD-HHMMSS>-anonymised.md`, with the local date
+and time it is saved (24-hour, no colons, so the name is valid on every
+system), so that files from different people do not collide.

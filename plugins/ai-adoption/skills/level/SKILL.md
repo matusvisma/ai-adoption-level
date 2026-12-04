@@ -347,6 +347,12 @@ they said nothing about passing the result on. If they say yes, it contains only
   the work, with main work and other work told apart but no repository named;
 - confidence, with what it rests on described in general terms ("most work
   visible in transcripts, interview agrees");
+- the main reasons they are not yet at the next level: the two or three
+  criteria from "What separates you from Level N+1" that weigh most, each
+  named by its number (for example L3.3) with the pattern behind it in
+  general terms ("opening prompts rarely state acceptance criteria; most
+  sessions are steered turn by turn"), backed by numbers rather than by
+  sessions or tasks. At Level 4, where the orchestration is weakest;
 - the Key numbers table described under Saving.
 
 Leave out the person's name (in the text and in the file name), repository
